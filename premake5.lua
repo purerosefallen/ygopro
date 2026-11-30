@@ -54,9 +54,9 @@ if os.istarget("linux") then
 end
 
 
--- os.hostarch() actually returns the architecture of Premake5, and the official Windows build of Premake5 is 32-bit,
--- so we can only distinguish between AARCH64 and x86, and must use the ARM build of Premake5 on ARM platforms.
-PREMAKE_ARCH = os.hostarch()
+-- On Linux and macOS, builds target the current machine's CPU architecture by default, but Premake needs an explicit
+-- architecture for the corresponding filters to take effect, so use os.hostarch() to detect it.
+HOST_ARCH = os.hostarch()
 
 -- Return val if it's not nil; otherwise, return default.
 local function ifnil(val, default)
@@ -114,7 +114,7 @@ VORBISFILE_LIB_NAME = "vorbisfile"
 -- Fields:
 --   name (will resolve to global variable prefix)
 --   prebuilt_header (for finding directory)
---   prebuilt_header_subdir (for FindHeaderWithSubDir)
+--   prebuilt_header_subdir (for dependencies which require a subdirectory in the compiler's include path)
 --   prebuilt_libname (for prebuilt dependencies only; default: same as name)
 --   source_dir (when building dependency from source, its code should be in this directory relative to the project root; default: ./name)
 --   source_header_subdir (dependency's header subdirectory relative to source_dir; default: .)
@@ -134,7 +134,7 @@ DEPENDENCIES_METADATA = {
     },
     {
         name = "freetype",
-        prebuilt_header = "freetype2/ft2build.h",
+        prebuilt_header = "ft2build.h",
         prebuilt_header_subdir = "freetype2",
         source_header_subdir = "include",
         no_server_mode = true,
@@ -182,12 +182,12 @@ DEPENDENCIES_METADATA = {
 MINIAUDIO_DEPENDENCIES_METADATA = {
     {
         name = "opus",
-        prebuilt_header = "opus/opus.h",
+        prebuilt_header = "opus.h",
         prebuilt_header_subdir = "opus",
     },
     {
         name = "opusfile",
-        prebuilt_header = "opus/opusfile.h",
+        prebuilt_header = "opusfile.h",
         prebuilt_header_subdir = "opus",
     },
     {
@@ -357,14 +357,6 @@ local function ApplyNumber(param)
     end
 end
 
-local function FindHeaderWithSubDir(header, subdir)
-    local result = os.findheader(header)
-    if result and subdir then
-        result = path.join(result, subdir)
-    end
-    return result
-end
-
 function QuoteIfNeeded(value)
     if string.find(value, " ", 1, true) then
         return "\"" .. value .. "\""
@@ -459,7 +451,14 @@ local function ResolvePreBuiltDependencyDirectory(dep)
     local include_dir_var = upper .. "_INCLUDE_DIR"
     local lib_name_var = upper .. "_LIB_NAME"
     local lib_dir_var = upper .. "_LIB_DIR"
-    _G[include_dir_var] = GetParam(dep.name .. "-include-dir") or FindHeaderWithSubDir(dep.prebuilt_header, dep.prebuilt_header_subdir)
+    _G[include_dir_var] = GetParam(dep.name .. "-include-dir")
+    if not _G[include_dir_var] then
+        if dep.prebuilt_header_subdir then
+            _G[include_dir_var] = os.findsubdirheader(dep.prebuilt_header, dep.prebuilt_header_subdir)
+        else
+            _G[include_dir_var] = os.findheader(dep.prebuilt_header)
+        end
+    end
     _G[lib_name_var] = GetParam(dep.name .. "-lib-name") or dep.prebuilt_libname or dep.name
     _G[lib_dir_var] = GetParam(dep.name .. "-lib-dir") or os.findlib(_G[lib_name_var])
     ResolveDirectoryVariableToFullPath(include_dir_var)
@@ -680,8 +679,8 @@ if os.istarget("macosx") then
     end
 end
 
-if not mac_arm and not mac_intel and table.indexof({ "x86", "x86_64", "ARM", "ARM64", "AARCH64", "arm64", "aarch64" }, PREMAKE_ARCH) == nil then
-    print("::warning:: Detected architecture '" .. PREMAKE_ARCH .. "' is not recognized. Proceeding with the build; SIMD will be disabled.")
+if not mac_arm and not mac_intel and table.indexof({ "x86", "x86_64", "ARM", "ARM64", "AARCH64", "arm64", "aarch64" }, HOST_ARCH) == nil then
+    print("::warning:: Detected architecture '" .. HOST_ARCH .. "' is not recognized. Proceeding with the build; SIMD will be disabled.")
     USE_SIMD = "none"
 end
 
@@ -710,6 +709,23 @@ if OCGCORE_DYNAMIC then
     USE_DYNAMIC = true
 end
 
+-- workaround for irrlicht static library linking on gmake
+if _ACTION == "gmake" and os.istarget("windows")  then
+    local p = premake
+    local cpp = p.modules.gmake.cpp
+    local function customLinkCmd(cfg, toolset)
+        p.outln('LINKCMD = $(file >$(OBJDIR)/objects.rsp,$(OBJECTS)) $(AR) -rcs "$@" @$(OBJDIR)/objects.rsp')
+    end
+
+    p.override(cpp.elements, "configuration", function(base, cfg)
+        local calls = base(cfg)
+        if cfg.project.name == "irrlicht" and cfg.kind == p.STATICLIB then
+            table.replace(calls, cpp.linkCmd, customLinkCmd)
+        end
+        return calls
+    end)
+end
+
 ---- Premake workspace and project configuration
 
 workspace "YGOPro"
@@ -718,6 +734,7 @@ workspace "YGOPro"
     objdir "obj"
 
     configurations { "Release", "Debug" }
+    defaultconfiguration "Release"
 
     if ANDROID_ENABLED then
         platforms { "android_arm64" }
@@ -738,6 +755,7 @@ workspace "YGOPro"
     filter "system:windows"
         systemversion "latest"
         startproject "YGOPro"
+        characterset "Unicode"
         -- Target Windows 7 or later. (Building requires Windows 10 SDK 1803 or newer.)
         defines { "WINVER=0x0601", "_WIN32_WINNT=0x0601" }
 
@@ -778,6 +796,9 @@ workspace "YGOPro"
         toolset "clang"
         pic "On"
 
+    filter { "system:windows", "action:gmake" }
+        architecture "x86_64"
+
     filter "system:macosx"
         systemversion "11"
         if mac_arm and mac_intel then
@@ -786,7 +807,7 @@ workspace "YGOPro"
             mac_intel = false
         end
         if not mac_arm and not mac_intel then
-            if PREMAKE_ARCH == "ARM64" then
+            if HOST_ARCH == "ARM64" then
                 mac_arm = true
             else
                 mac_intel = true
@@ -802,7 +823,7 @@ workspace "YGOPro"
 
     -- We need to specify architecture on Linux to make the premake filters work correctly.
     filter "system:linux"
-        if PREMAKE_ARCH == "ARM64" or PREMAKE_ARCH == "arm64" or PREMAKE_ARCH == "aarch64" then
+        if HOST_ARCH == "ARM64" or HOST_ARCH == "arm64" or HOST_ARCH == "aarch64" then
             architecture "AARCH64"
         else
             architecture "x86_64"
@@ -823,22 +844,22 @@ workspace "YGOPro"
     filter { "platforms:android_arm64", "configurations:Debug" }
         targetdir "bin/android_arm64/debug"
 
-    filter { "system:windows", "platforms:Win32", "configurations:Release" }
+    filter { "system:windows", "action:vs*", "platforms:Win32", "configurations:Release" }
         targetdir "bin/release/x86"
 
-    filter { "system:windows", "platforms:Win32", "configurations:Debug" }
+    filter { "system:windows", "action:vs*", "platforms:Win32", "configurations:Debug" }
         targetdir "bin/debug/x86"
 
-    filter { "system:windows", "platforms:x64", "configurations:Release" }
+    filter { "system:windows", "action:vs*", "platforms:x64", "configurations:Release" }
         targetdir "bin/release/x64"
 
-    filter { "system:windows", "platforms:x64", "configurations:Debug" }
+    filter { "system:windows", "action:vs*", "platforms:x64", "configurations:Debug" }
         targetdir "bin/debug/x64"
 
-    filter { "system:windows", "platforms:ARM64", "configurations:Release" }
+    filter { "system:windows", "action:vs*", "platforms:ARM64", "configurations:Release" }
         targetdir "bin/release/arm64"
 
-    filter { "system:windows", "platforms:ARM64", "configurations:Debug" }
+    filter { "system:windows", "action:vs*", "platforms:ARM64", "configurations:Debug" }
         targetdir "bin/debug/arm64"
 
     filter { "configurations:Release", "action:vs*" }
@@ -896,6 +917,6 @@ end
     end
     if USE_AUDIO then
         if AUDIO_LIB == "miniaudio" then
-            include "miniaudio/."
+            include "miniaudio"
         end
     end
