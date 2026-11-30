@@ -132,6 +132,10 @@ end
     filter "not action:vs*"
         cppdialect "C++14"
 
+    filter { "system:windows", "action:gmake" }
+        links { "opengl32", "imm32" }
+        linkoptions { "-static" }
+
     filter "system:macosx"
 if not SERVER_MODE then
         links { "OpenGL.framework", "Cocoa.framework", "IOKit.framework", "Carbon.framework" }
@@ -148,9 +152,6 @@ if not SERVER_MODE then
         end
         if IRR_WAYLAND_DIRECT_LINK then
             links { "wayland-client", "wayland-egl", "wayland-cursor", "xkbcommon", "EGL", "decor-0" }
-        end
-        if USE_OPENMP then
-            linkoptions { "-fopenmp" }
         end
 end
         if USE_DYNAMIC then
