@@ -70,6 +70,10 @@ project "YGOPro"
     filter "not action:vs*"
         cppdialect "C++14"
 
+    filter { "system:windows", "action:gmake" }
+        links { "opengl32", "imm32" }
+        linkoptions { "-static" }
+
     filter "system:macosx"
         links { "OpenGL.framework", "Cocoa.framework", "IOKit.framework", "Carbon.framework" }
         defines { "GL_SILENCE_DEPRECATION" }
@@ -82,9 +86,6 @@ project "YGOPro"
         end
         if IRR_WAYLAND_DIRECT_LINK then
             links { "wayland-client", "wayland-egl", "wayland-cursor", "xkbcommon", "EGL", "decor-0" }
-        end
-        if USE_OPENMP then
-            linkoptions { "-fopenmp" }
         end
         if USE_DYNAMIC then
             linkoptions { "-Wl,-rpath=./" }
