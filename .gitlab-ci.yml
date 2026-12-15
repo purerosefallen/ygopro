@@ -315,7 +315,7 @@ assets_windows:
   script:
     - wget https://cdn02.moecube.com:444/windbot/WindBot.7z
     - 7z x -y WindBot.7z
-    - aws s3 --endpoint=https://minio.mycard.moe:9000 sync s3://mycard/koishipro/contents/update-koishipro/ ./update-koishipro
+    - aws s3 --endpoint=https://minio.moenext.com:9000 sync s3://mycard/koishipro/contents/update-koishipro/ ./update-koishipro
     - rm -rf update-koishipro/.git || true
   artifacts:
     paths:
@@ -677,7 +677,8 @@ upload_contents:
     - mono update.exe -ci
     - sed -i "/git/d" filelist.txt
     - cd ../..
-    - aws s3 --endpoint=https://minio.mycard.moe:9000 sync --delete contents/ s3://mycard/koishipro/contents/
+    - aws s3 --endpoint=https://minio.moenext.com:9000 sync --delete contents/ s3://mycard/koishipro/contents/
+    - python3 .ci/notify-cdn.py koishipro/contents
   only:
     - master
 
@@ -709,7 +710,8 @@ upload_to_minio:
   tags: 
     - linux
   script:
-    - aws s3 --endpoint=https://minio.mycard.moe:9000 sync dist/ s3://mycard/koishipro/archive
+    - aws s3 --endpoint=https://minio.moenext.com:9000 sync dist/ s3://mycard/koishipro/archive
+    - python3 .ci/notify-cdn.py koishipro/archive
   only:
     - tags
     - master
