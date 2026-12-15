@@ -710,8 +710,7 @@ upload_to_minio:
   tags: 
     - linux
   script:
-    - aws s3 --endpoint=https://minio.moenext.com:9000 sync dist/ s3://mycard/koishipro/archive
-    - python3 .ci/notify-cdn.py koishipro/archive
+    - python3 .ci/notify-cdn.py --sync-archive
   only:
     - tags
     - master
