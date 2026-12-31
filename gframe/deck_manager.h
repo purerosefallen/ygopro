@@ -6,6 +6,7 @@
 #include <sstream>
 #include <functional>
 #include "deck.h"
+#include "data_manager.h"
 #include "bufferio.h"
 
 #ifndef YGOPRO_MAX_DECK
