@@ -263,7 +263,6 @@ void ReplayMode::EndDuel() {
 		mainGame->gMutex.unlock();
 		if(auto_watch_mode) {
 			mainGame->actionSignal.Wait(2000);
-			mainGame->device->closeDevice();
 		}
 		else {
 			mainGame->actionSignal.Wait();
@@ -283,7 +282,8 @@ void ReplayMode::EndDuel() {
 		mainGame->stTip->setVisible(false);
 		mainGame->device->setEventReceiver(&mainGame->menuHandler);
 		mainGame->gMutex.unlock();
-		if(mainGame->exit_on_return)
+		// The render loop must acknowledge closeSignal before the device stops.
+		if(auto_watch_mode || mainGame->exit_on_return)
 			mainGame->device->closeDevice();
 	}
 }
@@ -365,7 +365,6 @@ bool ReplayMode::ReplayAnalyze(unsigned char* msg, unsigned int len) {
 			mainGame->actionSignal.Reset();
 			if (auto_watch_mode){
 				mainGame->actionSignal.Wait(2000);
-				mainGame->device->closeDevice();
 			}
 			else{
 				mainGame->actionSignal.Wait();
