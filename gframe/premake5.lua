@@ -107,6 +107,9 @@ if not SERVER_MODE then
     end
 end
 
+    filter "configurations:Debug"
+        defines "_DEBUG"
+
     filter "system:windows"
         files "ygopro.rc"
         defines { "NOMINMAX=1", "WIN32_LEAN_AND_MEAN" }
