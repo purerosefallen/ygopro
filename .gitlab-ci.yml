@@ -409,7 +409,8 @@ upload_to_minio:
   variables:
     MINIO_DIR: koishipro/server
   script:
-    - aws s3 --endpoint=https://minio.mycard.moe:9000 sync --delete dist/ s3://mycard/$MINIO_DIR
+    - aws s3 --endpoint=https://minio.moenext.com:9000 sync --delete dist/ s3://mycard/$MINIO_DIR
+    - python3 .ci/notify-cdn.py "$MINIO_DIR"
   only:
     - server
     - tags
